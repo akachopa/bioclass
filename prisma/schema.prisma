@@ -1,0 +1,845 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GlobalRole {
+  SUPER_ADMIN
+  SCHOOL_ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum SchoolRole {
+  SCHOOL_ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum ClassroomRole {
+  TEACHER
+  STUDENT
+}
+
+enum LessonStatus {
+  DRAFT
+  READY
+  ARCHIVED
+}
+
+enum TeachingSessionStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+}
+
+enum ActivityKind {
+  WORKSHEET
+  DISCUSSION
+  OBSERVATION
+  CHALLENGE
+  NATURE
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  REVIEWED
+}
+
+enum ExperimentKind {
+  VIRTUAL
+  REAL_LAB
+}
+
+enum ProjectMode {
+  INDIVIDUAL
+  GROUP
+}
+
+enum QuizMode {
+  STANDARD
+  LIVE
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+  ESSAY
+}
+
+enum QuizAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+enum NotificationType {
+  ASSIGNMENT
+  QUIZ
+  PROJECT_DEADLINE
+  TEACHER_FEEDBACK
+  CLASS_REMINDER
+  SYSTEM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+  TRIAL
+}
+
+enum MediaProvider {
+  LOCAL
+  S3
+  R2
+  MINIO
+}
+
+enum AIConversationType {
+  TEACHER_ASSISTANT
+  STUDENT_TUTOR
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+model User {
+  id            String      @id @default(uuid())
+  email         String      @unique
+  emailVerified DateTime?
+  passwordHash  String?
+  name          String
+  image         String?
+  role          GlobalRole  @default(STUDENT)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  accounts           Account[]
+  sessions           Session[]
+  schoolUsers        SchoolUser[]
+  teacherProfile     TeacherProfile?
+  studentProfile     StudentProfile?
+  createdClassrooms  Classroom[]           @relation("ClassroomCreator")
+  classroomMembers   ClassroomMember[]
+  lessonsCreated     Lesson[]              @relation("LessonCreator")
+  teachingSessions   TeachingSession[]
+  activitiesCreated  Activity[]            @relation("ActivityCreator")
+  activitySubs       ActivitySubmission[]
+  experimentsCreated Experiment[]          @relation("ExperimentCreator")
+  experimentSubs     ExperimentSubmission[]
+  journals           ObservationJournal[]
+  projectsCreated    Project[]             @relation("ProjectCreator")
+  projectSubs        ProjectSubmission[]
+  quizzesCreated     Quiz[]                @relation("QuizCreator")
+  quizAttempts       QuizAttempt[]
+  progress           StudentProgress[]
+  topicMastery       TopicMastery[]
+  conversations      AIConversation[]
+  notifications      Notification[]
+  badges             StudentBadge[]
+  xpTransactions     XPTransaction[]
+  media              Media[]
+  auditLogs          AuditLog[]
+  favorites          LibraryFavorite[]
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model School {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  city      String?
+  address   String?
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         SchoolUser[]
+  classrooms    Classroom[]
+  subjects      Subject[]
+  curricula     Curriculum[]
+  lessons       Lesson[]
+  activities    Activity[]
+  experiments   Experiment[]
+  journals      ObservationJournal[]
+  projects      Project[]
+  quizzes       Quiz[]
+  conversations AIConversation[]
+  notifications Notification[]
+  subscription  Subscription?
+  media         Media[]
+  auditLogs     AuditLog[]
+}
+
+model SchoolUser {
+  id        String     @id @default(uuid())
+  schoolId  String
+  userId    String
+  role      SchoolRole
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  school    School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, userId])
+  @@index([schoolId])
+}
+
+model TeacherProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  title     String?
+  bio       String?
+  subject   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model StudentProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  displayName String?
+  gradeLabel  String?
+  xp          Int      @default(0)
+  level       Int      @default(1)
+  streak      Int      @default(0)
+  lastActive  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Classroom {
+  id          String   @id @default(uuid())
+  schoolId    String
+  name        String
+  gradeLabel  String
+  subjectName String   @default("Biologi")
+  schedule    String?
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation("ClassroomCreator", fields: [createdById], references: [id])
+  members     ClassroomMember[]
+  lessons     Lesson[]
+  activities  Activity[]
+  experiments Experiment[]
+  projects    Project[]
+  quizzes     Quiz[]
+  sessions    TeachingSession[]
+  progress    StudentProgress[]
+
+  @@index([schoolId])
+}
+
+model ClassroomMember {
+  id          String        @id @default(uuid())
+  classroomId String
+  userId      String
+  role        ClassroomRole
+  createdAt   DateTime      @default(now())
+  classroom   Classroom     @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([classroomId, userId])
+}
+
+model Curriculum {
+  id        String   @id @default(uuid())
+  schoolId  String?
+  name      String
+  year      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  school    School?  @relation(fields: [schoolId], references: [id])
+  grades    Grade[]
+}
+
+model Grade {
+  id           String     @id @default(uuid())
+  curriculumId String
+  name         String
+  order        Int        @default(0)
+  curriculum   Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  subjects     Subject[]
+}
+
+model Subject {
+  id        String    @id @default(uuid())
+  schoolId  String?
+  gradeId   String?
+  name      String
+  createdAt DateTime  @default(now())
+  school    School?   @relation(fields: [schoolId], references: [id])
+  grade     Grade?    @relation(fields: [gradeId], references: [id])
+  chapters  Chapter[]
+}
+
+model Chapter {
+  id        String  @id @default(uuid())
+  subjectId String
+  title     String
+  order     Int     @default(0)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topics    Topic[]
+}
+
+model Topic {
+  id          String              @id @default(uuid())
+  chapterId   String
+  title       String
+  slug        String
+  summary     String?
+  order       Int                 @default(0)
+  chapter     Chapter             @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  objectives  LearningObjective[]
+  lessons     Lesson[]
+  activities  Activity[]
+  experiments Experiment[]
+  quizzes     Quiz[]
+  mastery     TopicMastery[]
+
+  @@unique([chapterId, slug])
+}
+
+model LearningObjective {
+  id        String @id @default(uuid())
+  topicId   String
+  statement String
+  order     Int    @default(0)
+  topic     Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+}
+
+model Lesson {
+  id           String       @id @default(uuid())
+  schoolId     String
+  classroomId  String?
+  topicId      String?
+  createdById  String
+  title        String
+  topicTitle   String
+  gradeLabel   String
+  durationMin  Int
+  studentCount Int          @default(30)
+  facilities   String?
+  hasLab       Boolean      @default(false)
+  learningModel String?
+  location     String?
+  abilityLevel String?
+  objectives   String?
+  journey      Json
+  status       LessonStatus @default(DRAFT)
+  isTemplate   Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classroom    Classroom?   @relation(fields: [classroomId], references: [id])
+  topic        Topic?       @relation(fields: [topicId], references: [id])
+  createdBy    User         @relation("LessonCreator", fields: [createdById], references: [id])
+  steps        LessonStep[]
+  sessions     TeachingSession[]
+  activities   Activity[]
+  quizzes      Quiz[]
+
+  @@index([schoolId])
+}
+
+model LessonStep {
+  id          String @id @default(uuid())
+  lessonId    String
+  key         String
+  title       String
+  durationMin Int
+  content     String
+  order       Int    @default(0)
+  lesson      Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+}
+
+model TeachingSession {
+  id          String                 @id @default(uuid())
+  lessonId    String
+  classroomId String?
+  teacherId   String
+  status      TeachingSessionStatus  @default(LIVE)
+  currentStep Int                    @default(0)
+  startedAt   DateTime               @default(now())
+  endedAt     DateTime?
+  liveCode    String?                @unique
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  lesson      Lesson                 @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  classroom   Classroom?             @relation(fields: [classroomId], references: [id])
+  teacher     User                   @relation(fields: [teacherId], references: [id])
+  responses   TeachingResponse[]
+}
+
+model TeachingResponse {
+  id        String           @id @default(uuid())
+  sessionId String
+  userId    String
+  kind      String
+  payload   Json
+  createdAt DateTime         @default(now())
+  session   TeachingSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model Activity {
+  id          String       @id @default(uuid())
+  schoolId    String
+  classroomId String?
+  topicId     String?
+  lessonId    String?
+  createdById String
+  title       String
+  kind        ActivityKind @default(WORKSHEET)
+  description String
+  instructions String
+  durationMin Int          @default(20)
+  difficulty  Difficulty   @default(MEDIUM)
+  xpReward    Int          @default(20)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classroom   Classroom?   @relation(fields: [classroomId], references: [id])
+  topic       Topic?       @relation(fields: [topicId], references: [id])
+  lesson      Lesson?      @relation(fields: [lessonId], references: [id])
+  createdBy   User         @relation("ActivityCreator", fields: [createdById], references: [id])
+  submissions ActivitySubmission[]
+
+  @@index([schoolId])
+}
+
+model ActivitySubmission {
+  id          String           @id @default(uuid())
+  activityId  String
+  userId      String
+  answers     Json
+  notes       String?
+  photoUrl    String?
+  status      SubmissionStatus @default(SUBMITTED)
+  score       Float?
+  feedback    String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  activity    Activity         @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, userId])
+}
+
+model Experiment {
+  id          String         @id @default(uuid())
+  schoolId    String
+  classroomId String?
+  topicId     String?
+  createdById String
+  title       String
+  kind        ExperimentKind @default(VIRTUAL)
+  simulator   String?
+  topicTitle  String
+  objective   String
+  durationMin Int            @default(40)
+  difficulty  Difficulty     @default(MEDIUM)
+  tools       Json
+  materials   Json
+  procedure   Json
+  safety      Json
+  observation String?
+  expected    String?
+  discussion  Json
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classroom   Classroom?     @relation(fields: [classroomId], references: [id])
+  topic       Topic?         @relation(fields: [topicId], references: [id])
+  createdBy   User           @relation("ExperimentCreator", fields: [createdById], references: [id])
+  submissions ExperimentSubmission[]
+}
+
+model ExperimentSubmission {
+  id           String           @id @default(uuid())
+  experimentId String
+  userId       String
+  result       Json
+  notes        String?
+  photoUrl     String?
+  conclusion   String?
+  status       SubmissionStatus @default(SUBMITTED)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  experiment   Experiment       @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([experimentId, userId])
+}
+
+model ObservationJournal {
+  id          String   @id @default(uuid())
+  schoolId    String
+  userId      String
+  title       String
+  objectName  String
+  startDate   DateTime
+  hypothesis  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries     ObservationEntry[]
+}
+
+model ObservationEntry {
+  id            String             @id @default(uuid())
+  journalId     String
+  observedAt    DateTime
+  photoUrl      String?
+  measurement   Float?
+  unit          String?
+  notes         String?
+  environment   String?
+  result        String?
+  conclusion    String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  journal       ObservationJournal @relation(fields: [journalId], references: [id], onDelete: Cascade)
+}
+
+model Project {
+  id          String      @id @default(uuid())
+  schoolId    String
+  classroomId String?
+  createdById String
+  title       String
+  description String
+  objective   String
+  mode        ProjectMode @default(GROUP)
+  durationDays Int        @default(14)
+  instructions String
+  rubric      Json
+  deadline    DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classroom   Classroom?  @relation(fields: [classroomId], references: [id])
+  createdBy   User        @relation("ProjectCreator", fields: [createdById], references: [id])
+  milestones  ProjectMilestone[]
+  submissions ProjectSubmission[]
+}
+
+model ProjectMilestone {
+  id          String  @id @default(uuid())
+  projectId   String
+  title       String
+  description String?
+  dayOffset   Int     @default(0)
+  order       Int     @default(0)
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ProjectSubmission {
+  id        String           @id @default(uuid())
+  projectId String
+  userId    String
+  logs      Json
+  status    SubmissionStatus @default(DRAFT)
+  score     Float?
+  feedback  String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model Quiz {
+  id          String    @id @default(uuid())
+  schoolId    String
+  classroomId String?
+  topicId     String?
+  lessonId    String?
+  createdById String
+  title       String
+  description String?
+  mode        QuizMode  @default(STANDARD)
+  durationMin Int       @default(15)
+  published   Boolean   @default(false)
+  randomize   Boolean   @default(false)
+  scheduledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classroom   Classroom? @relation(fields: [classroomId], references: [id])
+  topic       Topic?    @relation(fields: [topicId], references: [id])
+  lesson      Lesson?   @relation(fields: [lessonId], references: [id])
+  createdBy   User      @relation("QuizCreator", fields: [createdById], references: [id])
+  questions   Question[]
+  sessions    QuizSession[]
+  attempts    QuizAttempt[]
+}
+
+model Question {
+  id            String       @id @default(uuid())
+  quizId        String
+  type          QuestionType
+  prompt        String
+  explanation   String?
+  correctAnswer String?
+  points        Int          @default(1)
+  order         Int          @default(0)
+  quiz          Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options       QuestionOption[]
+  answers       QuizAnswer[]
+}
+
+model QuestionOption {
+  id         String   @id @default(uuid())
+  questionId String
+  label      String
+  text       String
+  isCorrect  Boolean  @default(false)
+  order      Int      @default(0)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+model QuizSession {
+  id        String   @id @default(uuid())
+  quizId    String
+  code      String   @unique
+  isLive    Boolean  @default(true)
+  revealed  Boolean  @default(false)
+  currentQ  Int      @default(0)
+  createdAt DateTime @default(now())
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  attempts  QuizAttempt[]
+}
+
+model QuizAttempt {
+  id          String            @id @default(uuid())
+  quizId      String
+  sessionId   String?
+  userId      String
+  status      QuizAttemptStatus @default(IN_PROGRESS)
+  score       Float?
+  maxScore    Float?
+  startedAt   DateTime          @default(now())
+  submittedAt DateTime?
+  quiz        Quiz              @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  session     QuizSession?      @relation(fields: [sessionId], references: [id])
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers     QuizAnswer[]
+
+  @@index([quizId, userId])
+}
+
+model QuizAnswer {
+  id         String      @id @default(uuid())
+  attemptId  String
+  questionId String
+  value      String
+  isCorrect  Boolean?
+  points     Float       @default(0)
+  attempt    QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+}
+
+model StudentProgress {
+  id            String    @id @default(uuid())
+  userId        String
+  classroomId   String
+  completionPct Float     @default(0)
+  averageScore  Float     @default(0)
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  classroom     Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, classroomId])
+}
+
+model TopicMastery {
+  id        String   @id @default(uuid())
+  userId    String
+  topicId   String
+  mastery   Float    @default(0)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+}
+
+model AIConversation {
+  id        String             @id @default(uuid())
+  schoolId  String
+  userId    String
+  type      AIConversationType
+  topic     String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AIMessage[]
+}
+
+model AIMessage {
+  id             String         @id @default(uuid())
+  conversationId String
+  role           String
+  content        String
+  meta           Json?
+  createdAt      DateTime       @default(now())
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  schoolId  String
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  school    School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model Badge {
+  id          String         @id @default(uuid())
+  key         String         @unique
+  name        String
+  description String
+  icon        String
+  students    StudentBadge[]
+}
+
+model StudentBadge {
+  id        String   @id @default(uuid())
+  userId    String
+  badgeId   String
+  earnedAt  DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge     Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+}
+
+model XPTransaction {
+  id        String   @id @default(uuid())
+  userId    String
+  amount    Int
+  reason    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SubscriptionPlan {
+  id          String         @id @default(uuid())
+  key         String         @unique
+  name        String
+  description String
+  priceMonthly Int           @default(0)
+  priceYearly Int            @default(0)
+  features    Json
+  limits      Json
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id        String             @id @default(uuid())
+  schoolId  String             @unique
+  planId    String
+  status    SubscriptionStatus @default(ACTIVE)
+  startedAt DateTime           @default(now())
+  endsAt    DateTime?
+  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  plan      SubscriptionPlan   @relation(fields: [planId], references: [id])
+}
+
+model Media {
+  id        String        @id @default(uuid())
+  schoolId  String?
+  userId    String?
+  provider  MediaProvider @default(LOCAL)
+  key       String
+  url       String
+  mimeType  String?
+  size      Int?
+  createdAt DateTime      @default(now())
+  school    School?       @relation(fields: [schoolId], references: [id])
+  user      User?         @relation(fields: [userId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  schoolId  String?
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+  school    School?  @relation(fields: [schoolId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id])
+}
+
+model LibraryFavorite {
+  id        String   @id @default(uuid())
+  userId    String
+  kind      String
+  itemId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, itemId])
+}
