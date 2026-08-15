@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4faf7;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #d7ebe3;
+  --brand: #0f6b4c;
+  --brand-2: #0d9488;
+  --mint: #e7f6ef;
+  --mint-2: #d5f0e4;
+  --gold: #f59e0b;
+  --danger: #dc2626;
+  --shadow: 0 10px 30px rgba(15, 107, 76, 0.08);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-mint: var(--mint);
+  --color-mint-2: var(--mint-2);
+  --font-sans: var(--font-plus-jakarta);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+body {
+  font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", sans-serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #9ec9b6 transparent;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0f6b4c, #0d9488);
+  color: white;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.05);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
